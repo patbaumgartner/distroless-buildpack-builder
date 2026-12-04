@@ -82,7 +82,7 @@ jobs:
             ruby:3.4 \
             php:8.3-cli \
             composer:2 \
-            mcr.microsoft.com/dotnet/sdk:9.0; do
+            mcr.microsoft.com/dotnet/sdk:10.0; do
             bash tests/lib/retry.sh docker pull "${image}"
           done
 
@@ -127,7 +127,7 @@ jobs:
           docker run --rm \
             -v "${PWD}:/workspace" \
             -w /workspace \
-            mcr.microsoft.com/dotnet/sdk:9.0 \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet build samples/dotnet-core/distroless-sample-dotnet.csproj -warnaserror
 
       - name: Java sample checks
