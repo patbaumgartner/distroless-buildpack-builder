@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  lint-automation:
+  lint:
     name: Lint automation assets
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -33,29 +33,16 @@ jobs:
           fi
 
       - name: Run ShellCheck on shell scripts
-        run: |
-          set -euo pipefail
-          find tests -type f -name '*.sh' -print0 \
-            | xargs -0 -r shellcheck
+        run: make lint-shell
 
       - name: Install actionlint
-        run: |
-          set -euo pipefail
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          echo "${HOME}/go/bin" >> "${GITHUB_PATH}"
+        run: GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
 
-      - name: Run actionlint on GitHub workflows
-        run: |
-          set -euo pipefail
-          actionlint -color
-
-      - name: Install markdownlint-cli
-        run: sudo npm install -g markdownlint-cli@0.41.0
+      - name: Run actionlint
+        run: '"$RUNNER_TEMP/actionlint" -color'
 
       - name: Run markdownlint
-        run: |
-          set -euo pipefail
-          markdownlint . --config .markdownlint.yml --ignore samples/php/vendor
+        run: npx --yes markdownlint-cli@0.41.0 . --config .markdownlint.yml --ignore samples/php/vendor
 
   language-static-analysis:
     name: Static analysis on sample apps
@@ -139,7 +126,7 @@ jobs:
   checkstyle:
     name: Checkstyle (${{ matrix.sample }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -155,6 +142,6 @@ jobs:
           java-version: "25"
           cache: maven
 
-      - name: Run Checkstyle
+      - name: Run Checkstyle and tests
         working-directory: ./samples/${{ matrix.sample }}
-        run: mvn checkstyle:check --no-transfer-progress
+        run: mvn -B test --no-transfer-progress

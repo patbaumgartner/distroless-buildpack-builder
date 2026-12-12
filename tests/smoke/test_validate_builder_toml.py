@@ -27,14 +27,9 @@ if str(SMOKE_DIR) not in sys.path:  # allow running this file directly
 
 import validate_builder_toml as validator
 
-STACK_ID = "io.buildpacks.stacks.jammy"
-
 VALID_CONFIG: dict[str, Any] = {
-    "stack": {
-        "id": STACK_ID,
-        "build-image": "example.com/build:latest",
-        "run-image": "example.com/run:latest",
-    },
+    "build": {"image": "example.com/build:latest"},
+    "run": {"images": [{"image": "example.com/run:latest"}]},
     "lifecycle": {"version": "0.21.7"},
     "buildpacks": [{"uri": "docker://paketobuildpacks/java:21.4.0"}],
     "order": [{"group": [{"id": "paketo-buildpacks/java", "version": "21.4.0"}]}],
@@ -49,7 +44,7 @@ def config(**overrides: Any) -> dict[str, Any]:
 
 
 def errors_for(**overrides: Any) -> list[str]:
-    return validator.validate(config(**overrides), STACK_ID)
+    return validator.validate(config(**overrides))
 
 
 class ParseImageRefTests(unittest.TestCase):
@@ -98,7 +93,7 @@ class ValidConfigTests(unittest.TestCase):
         """The builder.toml actually shipped by this repository must pass."""
         with open(REPO_ROOT / "builder.toml", "rb") as handle:
             data = tomllib.load(handle)
-        self.assertEqual(validator.validate(data, STACK_ID), [])
+        self.assertEqual(validator.validate(data), [])
 
     def test_minimal_configuration_has_no_errors(self) -> None:
         self.assertEqual(errors_for(), [])
@@ -137,41 +132,42 @@ class ValidConfigTests(unittest.TestCase):
         )
 
 
-class StackSectionTests(unittest.TestCase):
-    def test_missing_section(self) -> None:
+class BaseImagesSectionTests(unittest.TestCase):
+    def test_missing_sections(self) -> None:
         data = config()
-        del data["stack"]
-        self.assertIn(
-            "Missing or invalid [stack] section", validator.validate(data, STACK_ID)
-        )
+        del data["build"]
+        del data["run"]
+        errors = validator.validate(data)
+        self.assertIn("Missing or invalid [build] section", errors)
+        self.assertIn("Missing or invalid [run] section", errors)
 
-    def test_section_is_not_a_table(self) -> None:
-        self.assertIn(
-            "Missing or invalid [stack] section", errors_for(stack="not-a-table")
-        )
+    def test_sections_must_be_tables(self) -> None:
+        errors = errors_for(build="build:latest", run=["run:latest"])
+        self.assertIn("Missing or invalid [build] section", errors)
+        self.assertIn("Missing or invalid [run] section", errors)
 
-    def test_missing_id(self) -> None:
-        stack = dict(VALID_CONFIG["stack"])
-        del stack["id"]
-        self.assertIn("[stack] is missing 'id'", errors_for(stack=stack))
+    def test_build_image_is_required(self) -> None:
+        for build in ({}, {"image": " "}, {"image": 123}):
+            with self.subTest(build=build):
+                self.assertIn(
+                    "[build] 'image' must be a non-empty string",
+                    errors_for(build=build),
+                )
 
-    def test_unexpected_id(self) -> None:
-        stack = dict(VALID_CONFIG["stack"], id="io.buildpacks.stacks.bionic")
-        self.assertIn(
-            f"[stack] id is 'io.buildpacks.stacks.bionic', expected '{STACK_ID}'",
-            errors_for(stack=stack),
-        )
+    def test_run_images_must_be_a_nonempty_list(self) -> None:
+        for run in ({}, {"images": []}, {"images": {"image": "run:latest"}}):
+            with self.subTest(run=run):
+                self.assertIn("Missing or empty [[run.images]] list", errors_for(run=run))
 
-    def test_missing_images(self) -> None:
-        errors = errors_for(stack={"id": STACK_ID})
-        self.assertIn("[stack] is missing 'build-image'", errors)
-        self.assertIn("[stack] is missing 'run-image'", errors)
+    def test_each_run_image_reference_is_required(self) -> None:
+        run = {"images": [{"image": "run:latest"}, "other:latest", {"image": " "}]}
+        errors = errors_for(run=run)
+        self.assertIn("[[run.images]][1] 'image' must be a non-empty string", errors)
+        self.assertIn("[[run.images]][2] 'image' must be a non-empty string", errors)
 
-    def test_blank_image_reference(self) -> None:
-        stack = dict(VALID_CONFIG["stack"], **{"run-image": "   "})
-        self.assertIn(
-            "[stack] 'run-image' must be a non-empty string", errors_for(stack=stack)
-        )
+    def test_multiple_run_images_are_supported(self) -> None:
+        run = {"images": [{"image": "run:latest"}, {"image": "another-run:latest"}]}
+        self.assertEqual(errors_for(run=run), [])
 
 
 class LifecycleSectionTests(unittest.TestCase):
@@ -179,7 +175,7 @@ class LifecycleSectionTests(unittest.TestCase):
         data = config()
         del data["lifecycle"]
         self.assertIn(
-            "Missing or invalid [lifecycle] section", validator.validate(data, STACK_ID)
+            "Missing or invalid [lifecycle] section", validator.validate(data)
         )
 
     def test_missing_version(self) -> None:
@@ -196,7 +192,7 @@ class BuildpacksSectionTests(unittest.TestCase):
     def test_missing_section_does_not_crash_order_cross_reference(self) -> None:
         data = config()
         del data["buildpacks"]
-        errors = validator.validate(data, STACK_ID)
+        errors = validator.validate(data)
         self.assertIn("Missing or empty [[buildpacks]] list", errors)
         self.assertIn(
             "[[order]][0].group[0] id 'paketo-buildpacks/java' "
@@ -264,7 +260,7 @@ class OrderSectionTests(unittest.TestCase):
         data = config()
         del data["order"]
         self.assertIn(
-            "Missing or empty [[order]] list", validator.validate(data, STACK_ID)
+            "Missing or empty [[order]] list", validator.validate(data)
         )
 
     def test_entry_is_not_a_table(self) -> None:
@@ -314,9 +310,8 @@ class OrderSectionTests(unittest.TestCase):
                 "buildpacks": [],
                 "order": [],
             },
-            STACK_ID,
         )
-        self.assertEqual(len(errors), 4, errors)
+        self.assertEqual(len(errors), 5, errors)
 
 
 class CommandLineTests(unittest.TestCase):
@@ -326,13 +321,13 @@ class CommandLineTests(unittest.TestCase):
             code = validator.main(list(args))
         return code, stderr.getvalue()
 
-    def test_too_few_arguments(self) -> None:
-        code, stderr = self._run("builder.toml")
+    def test_missing_argument(self) -> None:
+        code, stderr = self._run()
         self.assertEqual(code, 1)
         self.assertIn("Usage:", stderr)
 
     def test_unreadable_file(self) -> None:
-        code, stderr = self._run("/nonexistent/builder.toml", STACK_ID)
+        code, stderr = self._run("/nonexistent/builder.toml")
         self.assertEqual(code, 1)
         self.assertIn("Failed to read", stderr)
 
@@ -340,7 +335,7 @@ class CommandLineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "builder.toml"
             path.write_text("this is not = = toml\n", encoding="utf-8")
-            code, stderr = self._run(str(path), STACK_ID)
+            code, stderr = self._run(str(path))
         self.assertEqual(code, 1)
         self.assertIn("Failed to parse TOML", stderr)
 
@@ -351,8 +346,7 @@ class CommandLineTests(unittest.TestCase):
                 sys.executable,
                 str(SMOKE_DIR / "validate_builder_toml.py"),
                 str(REPO_ROOT / "builder.toml"),
-                STACK_ID,
-            ],
+                ],
             capture_output=True,
             text=True,
             check=False,
@@ -364,9 +358,10 @@ class CommandLineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "builder.toml"
             path.write_text('[lifecycle]\nversion = "0.21.7"\n', encoding="utf-8")
-            code, stderr = self._run(str(path), STACK_ID)
+            code, stderr = self._run(str(path))
         self.assertEqual(code, 1)
-        self.assertIn("Missing or invalid [stack] section", stderr)
+        self.assertIn("Missing or invalid [build] section", stderr)
+        self.assertIn("Missing or invalid [run] section", stderr)
         self.assertIn("Missing or empty [[buildpacks]] list", stderr)
         self.assertIn("Missing or empty [[order]] list", stderr)
 

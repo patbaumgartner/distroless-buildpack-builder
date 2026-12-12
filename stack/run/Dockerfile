@@ -1,4 +1,4 @@
-# Run stack image – used as the runtime base for built application images.
+# Run image for CNB-built application images.
 #
 # Stage 1 (icu-compat):   ICU 70 libs from Ubuntu 22.04 for Paketo compatibility.
 # Stage 2 (ubuntu-setup): CNB user/group + staged runtime libraries.
@@ -62,9 +62,8 @@ RUN if getent passwd ubuntu >/dev/null 2>&1; then userdel --remove ubuntu; fi \
     && cp -a "/lib/${LIBDIR}"/libssl*    "/staging/lib/${LIBDIR}/" \
     && cp -a "/lib/${LIBDIR}"/libcrypto* "/staging/lib/${LIBDIR}/"
 
-
 # Stage 3: Final distroless runtime – inject user, libs, and certs into the minimal base
-FROM gcr.io/distroless/cc:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 ARG CNB_USER_ID=1002
 ARG CNB_GROUP_ID=1000
@@ -87,10 +86,10 @@ COPY --from=ubuntu-setup /etc/protocols /etc/protocols
 COPY --from=ubuntu-setup /etc/ssl/certs /etc/ssl/certs
 
 LABEL io.buildpacks.stack.id="${CNB_STACK_ID}"
-LABEL io.buildpacks.base.distro.name="distroless"
-LABEL io.buildpacks.base.distro.version="cc"
+LABEL io.buildpacks.base.distro.name="debian"
+LABEL io.buildpacks.base.distro.version="13"
 LABEL maintainer="patbaumgartner"
 LABEL org.opencontainers.image.source="https://github.com/patbaumgartner/distroless-buildpack-builder"
-LABEL org.opencontainers.image.description="Run stack image for the Distroless Buildpack Builder (Google Distroless cc)"
+LABEL org.opencontainers.image.description="Run image for the Distroless Buildpack Builder (Google Distroless cc on Debian 13)"
 
 USER ${CNB_USER_ID}:${CNB_GROUP_ID}

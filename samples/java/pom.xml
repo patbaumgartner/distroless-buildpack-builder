@@ -11,7 +11,7 @@
     <relativePath/>
   </parent>
 
-  <groupId>io.github.patbaumgartner</groupId>
+  <groupId>com.patbaumgartner.demo</groupId>
   <artifactId>distroless-sample-java</artifactId>
   <version>0.0.1-SNAPSHOT</version>
   <name>distroless-sample-java</name>
@@ -19,7 +19,9 @@
 
   <properties>
     <java.version>25</java.version>
+    <spring-boot.build-image.builder>ghcr.io/patbaumgartner/distroless-buildpack-builder:latest</spring-boot.build-image.builder>
     <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
+    <checkstyle.version>14.5.0</checkstyle.version>
   </properties>
 
   <dependencies>
@@ -36,44 +38,58 @@
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-webmvc-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
     <plugins>
       <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-checkstyle-plugin</artifactId>
-        <version>${maven-checkstyle-plugin.version}</version>
-        <configuration>
-          <configLocation>google_checks.xml</configLocation>
-          <consoleOutput>true</consoleOutput>
-          <failsOnError>true</failsOnError>
-        </configuration>
-      </plugin>
-      <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
         <configuration>
           <image>
-            <!--
-              Use our distroless builder so that `mvn spring-boot:build-image`
-              produces a slim, shell-free runtime image automatically.
-
-              Override on the command line:
-                mvn spring-boot:build-image \
-                  -Dspring-boot.build-image.builder=ghcr.io/patbaumgartner/distroless-buildpack-builder:latest
-
-              Or leave the default below and just run:
-                mvn spring-boot:build-image
-            -->
-            <builder>ghcr.io/patbaumgartner/distroless-buildpack-builder:latest</builder>
             <pullPolicy>IF_NOT_PRESENT</pullPolicy>
             <env>
+              <BP_JVM_VERSION>${java.version}</BP_JVM_VERSION>
+              <BP_JVM_JLINK_ENABLED>true</BP_JVM_JLINK_ENABLED>
               <!-- Spring Cloud Bindings is unsupported by Spring Boot 4.2+. -->
               <BP_SPRING_CLOUD_BINDINGS_DISABLED>true</BP_SPRING_CLOUD_BINDINGS_DISABLED>
             </env>
           </image>
         </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+        <version>${maven-checkstyle-plugin.version}</version>
+        <dependencies>
+          <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.version}</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <configLocation>google_checks.xml</configLocation>
+          <consoleOutput>true</consoleOutput>
+          <failsOnError>true</failsOnError>
+          <failOnViolation>true</failOnViolation>
+          <violationSeverity>warning</violationSeverity>
+          <includeTestSourceDirectory>true</includeTestSourceDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>validate</id>
+            <phase>validate</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

@@ -27,11 +27,15 @@ jobs:
             const repo = context.repo.repo;
             const title = 'Quarterly dependency governance review';
 
-            const existing = await github.rest.search.issuesAndPullRequests({
-              q: `repo:${owner}/${repo} is:issue is:open in:title "${title}"`
+            const existing = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              labels: 'governance'
             });
 
-            if (existing.data.total_count > 0) {
+            if (existing.some(issue => !issue.pull_request &&
+                (issue.title === title || issue.title.startsWith('Quarterly Dependency & Governance Review')))) {
               core.info('Review issue already open. Skipping creation.');
               return;
             }
