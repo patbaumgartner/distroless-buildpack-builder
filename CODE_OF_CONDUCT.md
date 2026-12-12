@@ -1,40 +1,54 @@
-# Code of Conduct
+# Contributor Covenant Code of Conduct
 
-## Our Commitment
+## Our Pledge
 
-We are committed to providing a welcoming, inclusive, and harassment-free experience for everyone participating in this project.
+We as members, contributors, and leaders pledge to make participation in our
+community a harassment-free experience for everyone, regardless of age, body
+size, visible or invisible disability, ethnicity, sex characteristics, gender
+identity and expression, level of experience, education, socio-economic status,
+nationality, personal appearance, race, religion, or sexual identity and
+orientation.
 
-## Expected Behavior
+## Our Standards
 
-- Be respectful and constructive in communication.
-- Assume good intent and focus on technical outcomes.
-- Offer feedback that is actionable and specific.
-- Be open to different viewpoints and experience levels.
+Examples of behavior that contributes to a positive environment:
 
-## Unacceptable Behavior
+- Using welcoming and inclusive language
+- Being respectful of differing viewpoints and experiences
+- Gracefully accepting constructive criticism
+- Focusing on what is best for the community
+- Showing empathy towards other community members
 
-- Harassment, hate speech, or personal attacks.
-- Discriminatory language or exclusionary behavior.
-- Trolling, intimidation, or deliberate disruption.
-- Sharing private information without consent.
+Examples of unacceptable behavior:
+
+- The use of sexualized language or imagery and unwelcome sexual attention
+- Trolling, insulting or derogatory comments, and personal or political attacks
+- Public or private harassment
+- Publishing others' private information without explicit permission
+- Other conduct which could reasonably be considered inappropriate
+
+## Enforcement Responsibilities
+
+Community leaders are responsible for clarifying and enforcing our standards of
+acceptable behavior and will take appropriate and fair corrective action in
+response to any behavior that they deem inappropriate, threatening, offensive,
+or harmful.
 
 ## Scope
 
-This Code of Conduct applies to all project spaces, including issues, pull requests, discussions, and other community channels.
-
-## Reporting
-
-If you experience or witness unacceptable behavior, report it via:
-
-- GitHub Security Advisories for sensitive issues
-- Maintainer contact listed in the repository profile
-
-All reports are reviewed promptly and handled with care.
+This Code of Conduct applies within all community spaces, and also applies when
+an individual is officially representing the community in public spaces.
 
 ## Enforcement
 
-Project maintainers may take any action they deem appropriate, including warning, temporary restrictions, or permanent bans for repeated or severe violations.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be
+reported to the community leaders responsible for enforcement via
+[GitHub Security Advisories](https://github.com/patbaumgartner/distroless-buildpack-builder/security/advisories/new).
+
+All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 
-This document is informed by common open source community standards and adapted for this repository.
+This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org/),
+version 2.1, available at
+<https://www.contributor-covenant.org/version/2/1/code_of_conduct.html>.

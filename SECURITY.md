@@ -2,21 +2,11 @@
 
 ## Supported Versions
 
-| Version | Supported |
-|---------|-----------|
-| `latest` (main) | ✅ |
-| Tagged releases | ✅ |
+The security policy covers `:latest` and tagged releases. Fixes ship in newer images.
 
 ## Reporting a Vulnerability
 
-**Do not open a public GitHub issue for security vulnerabilities.**
-
-Use one of these channels:
-
-1. **GitHub Security Advisories** — click **"Report a vulnerability"** in the [Security tab](https://github.com/patbaumgartner/distroless-buildpack-builder/security/advisories/new)
-2. **Email** — contact the maintainers (see repository profile)
-
-Include: description, potential impact, steps to reproduce, affected component, and any proof-of-concept.
+Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/patbaumgartner/distroless-buildpack-builder/security/advisories/new) or email the maintainer. Include the affected image tag or digest, the impact, and steps to reproduce the issue.
 
 | Stage | Target |
 |-------|--------|
@@ -29,26 +19,17 @@ Include: description, potential impact, steps to reproduce, affected component, 
 
 | Tool | Scope | Frequency |
 |------|-------|-----------|
-| **Trivy** | Repository filesystem + local build/run stack images | Every push + weekly |
-| **Hadolint** | Dockerfile best practices | Every push |
-| **Quality Gates** | Shell scripts, workflows, Markdown, language samples | Every push + pull request |
-| **OSSF Scorecard** | Supply-chain security | Weekly |
+| **Trivy** | High and critical findings in the repository and both stack images | Pushes to `main`, pull requests, and weekly |
+| **Hadolint** | Dockerfile best practices | Pushes to `main`, pull requests, and weekly |
+| **Quality Gates** | Shell scripts, workflows, Markdown, language samples | Pushes to `main` and pull requests |
+| **OSSF Scorecard** | Supply-chain security | Pushes to `main` and weekly |
 
-SARIF reports are published to the [Security tab](https://github.com/patbaumgartner/distroless-buildpack-builder/security/code-scanning).
+Trivy and Hadolint findings are advisory. CI uploads SARIF reports to the [Security tab](https://github.com/patbaumgartner/distroless-buildpack-builder/security/code-scanning).
 
-## Security Design
+## Image Supply Chain
 
-**Run image** (`gcr.io/distroless/cc:nonroot`):
+The run image starts as UID 1002 and GID 1000. It ships without a shell or package manager and includes the C++ runtime and Ubuntu shared libraries used by the buildpacks.
 
-- No shell, no package manager, no world-writable directories
-- Non-root user (uid 1002, gid 1000)
-- C++ runtime included (`libstdc++`, `libgcc`)
+Trivy’s run-image scan uses the package metadata available in the distroless image. The Ubuntu libraries copied into the run image lack corresponding Ubuntu package metadata there, which limits that scan’s coverage.
 
-**Build image** (`ubuntu:24.04`): used only during builds, never present in final application images.
-
-**Supply chain**:
-
-- Base images referenced by digest in production builds (SLSA provenance attestations)
-- OCI-attached SBOM/provenance manifests are disabled during stack-image publish because of a known CNB manifest-selection compatibility issue, while CI still generates SBOM artifacts with Syft
-- Dependabot opens PRs for base image and action updates weekly
-- GitHub Actions workflow permissions follow least privilege
+The Dockerfiles pin base images by digest. CI attests the published stack image digests and uploads separate Syft SBOMs. Stack builds disable Buildx’s attached SBOM and provenance manifests because pack can mistake them for platform manifests.

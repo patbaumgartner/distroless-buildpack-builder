@@ -2,7 +2,7 @@
 
 ## Getting Help
 
-For usage questions or troubleshooting, open a GitHub Discussion or Issue and include:
+For usage questions or troubleshooting, open a [GitHub issue](https://github.com/patbaumgartner/distroless-buildpack-builder/issues/new) and include the following.
 
 - What you are building
 - The command you ran
@@ -11,16 +11,15 @@ For usage questions or troubleshooting, open a GitHub Discussion or Issue and in
 
 ## Bug Reports
 
-Open an Issue with clear reproduction steps and expected versus actual behavior.
+Follow the bug report template and include steps to reproduce the problem.
 
 ## Security Issues
 
-Do not open a public issue for vulnerabilities.
-Use the process in SECURITY.md.
+Report vulnerabilities privately using [SECURITY.md](SECURITY.md).
 
 ## Feature Requests
 
-Open an Issue describing the use case, expected behavior, and why it is valuable.
+Open an issue with the use case and the behavior you need.
 
 ## Response Expectations
 

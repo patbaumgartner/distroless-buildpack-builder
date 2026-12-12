@@ -23,9 +23,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 REGISTRY="${REGISTRY:-ghcr.io/patbaumgartner/distroless-buildpack-builder}"
-BUILD_IMAGE="${BUILD_IMAGE:-${REGISTRY}/build:latest}"
-RUN_IMAGE="${RUN_IMAGE:-${REGISTRY}/run:latest}"
-BUILDER_IMAGE="${BUILDER_IMAGE:-${REGISTRY}:latest}"
+TAG="${TAG:-latest}"
+BUILD_IMAGE="${BUILD_IMAGE:-${REGISTRY}/build:${TAG}}"
+RUN_IMAGE="${RUN_IMAGE:-${REGISTRY}/run:${TAG}}"
+BUILDER_IMAGE="${BUILDER_IMAGE:-${REGISTRY}:${TAG}}"
 
 EXPECTED_STACK_ID="io.buildpacks.stacks.jammy"
 EXPECTED_RUN_USER="1002:1000"
@@ -103,11 +104,15 @@ snapshot_image() {
     return 1
   fi
 
-  docker export "${container}" >"${dest}/rootfs.tar"
+  local export_status=0
+  docker export "${container}" >"${dest}/rootfs.tar" || export_status=$?
   docker rm -f "${container}" >/dev/null 2>&1 || true
+  if [[ ${export_status} -ne 0 ]]; then
+    return "${export_status}"
+  fi
 
-  tar -tf "${dest}/rootfs.tar" | sed 's#^\./##' >"${dest}/files.txt"
-  tar -xf "${dest}/rootfs.tar" -C "${dest}" etc/passwd etc/group >/dev/null 2>&1 || true
+  tar -tf "${dest}/rootfs.tar" | sed 's#^\./##' >"${dest}/files.txt" || return 1
+  tar -xf "${dest}/rootfs.tar" -C "${dest}" etc/passwd etc/group || return 1
   rm -f "${dest}/rootfs.tar"
 }
 
@@ -117,6 +122,7 @@ path_in_image() {
 
 soname_in_image() {
   local escaped="${2//./\\.}"
+  escaped="${escaped//+/\\+}"
   grep -qE "/${escaped}(\.[0-9]+)*$" "$1/files.txt"
 }
 
@@ -166,15 +172,20 @@ elif ! snapshot_image "${RUN_IMAGE}" "${WORK_DIR}/run"; then
   fail "Could not export run image filesystem: ${RUN_IMAGE}"
 else
   assert_label "${RUN_IMAGE}" "io.buildpacks.stack.id" "${EXPECTED_STACK_ID}"
-  assert_label "${RUN_IMAGE}" "io.buildpacks.base.distro.name" "distroless"
+  assert_label "${RUN_IMAGE}" "io.buildpacks.base.distro.name" "debian"
+  assert_label "${RUN_IMAGE}" "io.buildpacks.base.distro.version" "13"
   assert_config_user "${RUN_IMAGE}" "${EXPECTED_RUN_USER}"
 
+  forbidden_count=0
   for path in "${FORBIDDEN_PATHS[@]}"; do
     if path_in_image "${WORK_DIR}/run" "${path}"; then
       fail "run image is not distroless: /${path} is present"
+      forbidden_count=$((forbidden_count + 1))
     fi
   done
-  pass "run image contains no shell, package manager, or openssl binary"
+  if [[ ${forbidden_count} -eq 0 ]]; then
+    pass "run image contains no shell, package manager, or openssl binary"
+  fi
 
   missing_sonames=()
   for soname in "${REQUIRED_SONAMES[@]}"; do
@@ -186,13 +197,13 @@ else
     fail "run image is missing shared libraries: ${missing_sonames[*]}"
   fi
 
-  if grep -qE "^cnb:[^:]*:1002:1000" "${WORK_DIR}/run/etc/passwd" 2>/dev/null; then
+  if grep -qE "^cnb:[^:]*:1002:1000:" "${WORK_DIR}/run/etc/passwd"; then
     pass "run image /etc/passwd declares cnb as uid 1002, gid 1000"
   else
     fail "run image /etc/passwd has no cnb user with uid 1002 and gid 1000"
   fi
 
-  if grep -qE "^cnb:[^:]*:1000" "${WORK_DIR}/run/etc/group" 2>/dev/null; then
+  if grep -qE "^cnb:[^:]*:1000:" "${WORK_DIR}/run/etc/group"; then
     pass "run image /etc/group declares cnb as gid 1000"
   else
     fail "run image /etc/group has no cnb group with gid 1000"
@@ -216,6 +227,8 @@ if ! image_exists "${BUILD_IMAGE}"; then
   fail "Build image not found locally: ${BUILD_IMAGE} (run 'make build-stack' first)"
 else
   assert_label "${BUILD_IMAGE}" "io.buildpacks.stack.id" "${EXPECTED_STACK_ID}"
+  assert_label "${BUILD_IMAGE}" "io.buildpacks.base.distro.name" "ubuntu"
+  assert_label "${BUILD_IMAGE}" "io.buildpacks.base.distro.version" "24.04"
   assert_config_user "${BUILD_IMAGE}" "cnb"
   assert_env "${BUILD_IMAGE}" "CNB_USER_ID" "${EXPECTED_BUILD_UID}"
   assert_env "${BUILD_IMAGE}" "CNB_GROUP_ID" "1000"
@@ -245,7 +258,7 @@ info "Validating builder.toml..."
 if ! command -v python3 >/dev/null 2>&1; then
   fail "python3 is required to validate builder.toml"
 elif toml_errors=$(python3 "${SCRIPT_DIR}/validate_builder_toml.py" \
-  "${REPO_ROOT}/builder.toml" "${EXPECTED_STACK_ID}" 2>&1); then
+  "${REPO_ROOT}/builder.toml" 2>&1); then
   pass "builder.toml structural validation passed"
 else
   while IFS= read -r line; do

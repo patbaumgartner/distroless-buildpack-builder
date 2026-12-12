@@ -1,44 +1,46 @@
 description = "A Cloud Native Buildpack builder using Google Distroless run images with buildpacks for .NET, Go, Java, Java Native Image, Node.js, PHP, Procfile, Python, Ruby, and Web Servers."
 
-[stack]
-  id            = "io.buildpacks.stacks.jammy"
-  build-image   = "ghcr.io/patbaumgartner/distroless-buildpack-builder/build:latest"
-  run-image     = "ghcr.io/patbaumgartner/distroless-buildpack-builder/run:latest"
+[build]
+  image = "ghcr.io/patbaumgartner/distroless-buildpack-builder/build:latest"
+
+[run]
+  [[run.images]]
+    image = "ghcr.io/patbaumgartner/distroless-buildpack-builder/run:latest"
 
 [lifecycle]
-  version = "0.21.7"
+  version = "0.21.32"
 
 # Buildpacks embedded into this builder image
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/dotnet-core:4.2.3"
+  uri = "docker://paketobuildpacks/dotnet-core:5.1.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/go:4.19.7"
+  uri = "docker://paketobuildpacks/go:4.24.1"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/java-native-image:14.3.0"
+  uri = "docker://paketobuildpacks/java-native-image:14.17.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/java:21.4.0"
+  uri = "docker://paketobuildpacks/java:22.13.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/nodejs:10.2.3"
+  uri = "docker://paketobuildpacks/nodejs:10.19.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/php:2.19.9"
+  uri = "docker://paketobuildpacks/php:3.9.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/procfile:5.13.1"
+  uri = "docker://paketobuildpacks/procfile:5.15.10"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/python:2.44.3"
+  uri = "docker://paketobuildpacks/python:2.72.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/ruby:1.1.4"
+  uri = "docker://paketobuildpacks/ruby:3.7.0"
 
 [[buildpacks]]
-  uri = "docker://paketobuildpacks/web-servers:4.2.3"
+  uri = "docker://paketobuildpacks/web-servers:4.20.0"
 
 # Detection order – most specific language runtimes first; procfile last as a
 # universal fallback for apps that declare their start command via a Procfile.
@@ -46,49 +48,49 @@ description = "A Cloud Native Buildpack builder using Google Distroless run imag
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/ruby"
-    version = "1.1.4"
+    version = "3.7.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/dotnet-core"
-    version = "4.2.3"
+    version = "5.1.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/go"
-    version = "4.19.7"
+    version = "4.24.1"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/python"
-    version = "2.44.3"
+    version = "2.72.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/php"
-    version = "2.19.9"
+    version = "3.9.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/web-servers"
-    version = "4.2.3"
+    version = "4.20.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/java-native-image"
-    version = "14.3.0"
+    version = "14.17.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/java"
-    version = "21.4.0"
+    version = "22.13.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/nodejs"
-    version = "10.2.3"
+    version = "10.19.0"
 
 [[order]]
   [[order.group]]
     id      = "paketo-buildpacks/procfile"
-    version = "5.13.1"
+    version = "5.15.10"

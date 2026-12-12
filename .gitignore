@@ -24,24 +24,21 @@ target/
 .DS_Store
 Thumbs.db
 
-# Node.js sample
-samples/nodejs/node_modules/
-samples/nodejs/package-lock.json
-
-# Go build artifacts
-samples/go/vendor/
-
-# Java build artifacts
-samples/java/.mvn/wrapper/maven-wrapper.jar
-samples/java-native-image/.mvn/wrapper/maven-wrapper.jar
-
-# Temporary test artifacts
+# Maven wrapper and temporary test files
+.mvn/wrapper/maven-wrapper.jar
 /tmp/
 
 # Python cache
 __pycache__/
 .mypy_cache/
 .ruff_cache/
+
+# Node.js sample
+samples/nodejs/node_modules/
+samples/nodejs/package-lock.json
+
+# Go build artifacts
+samples/go/vendor/
 
 # Ruby bundle cache
 samples/ruby/.bundle/
