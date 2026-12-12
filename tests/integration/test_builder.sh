@@ -145,7 +145,8 @@ test_sample() {
   fi
 
   info "  → Starting container..."
-  if ! container=$(docker run -d --rm -p "127.0.0.1::${APP_PORT}" "${image}"); then
+  # No --rm: a crashed container must survive so its logs can be printed; cleanup_sample removes it.
+  if ! container=$(docker run -d -p "127.0.0.1::${APP_PORT}" "${image}"); then
     fail "${lang}: container failed to start"
     cleanup_sample
     return
