@@ -9,8 +9,7 @@ any image is built.
 
 Checks:
   - The file parses as TOML.
-  - ``[stack]`` exists with ``id``/``build-image``/``run-image``; the id
-    matches the expected value.
+  - ``[build]`` defines an image and ``[run]`` lists one or more run images.
   - ``[lifecycle]`` exists with a version.
   - Every ``[[buildpacks]]`` entry has a ``docker://`` uri pinned to a tag.
   - Every ``[[order]]`` has at least one ``[[order.group]]`` with id/version.
@@ -18,7 +17,7 @@ Checks:
     versions agree.
 
 Usage:
-  python3 validate_builder_toml.py <path-to-builder.toml> <expected-stack-id>
+  python3 validate_builder_toml.py <path-to-builder.toml>
 
 Exit code 0 on success, 1 on validation failure (errors printed to stderr).
 """
@@ -68,24 +67,30 @@ def parse_image_ref(ref: str) -> tuple[str, str]:
     return _normalize_repository(repository), tag
 
 
-def _validate_stack(data: dict[str, Any], expected_stack_id: str) -> list[str]:
-    stack = data.get("stack")
-    if not isinstance(stack, dict):
-        return ["Missing or invalid [stack] section"]
-
+def _validate_base_images(data: dict[str, Any]) -> list[str]:
     errors: list[str] = []
-    stack_id = stack.get("id")
-    if stack_id is None:
-        errors.append("[stack] is missing 'id'")
-    elif stack_id != expected_stack_id:
-        errors.append(f"[stack] id is '{stack_id}', expected '{expected_stack_id}'")
+    build = data.get("build")
+    if not isinstance(build, dict):
+        errors.append("Missing or invalid [build] section")
+    else:
+        image = build.get("image")
+        if not isinstance(image, str) or not image.strip():
+            errors.append("[build] 'image' must be a non-empty string")
 
-    for key in ("build-image", "run-image"):
-        value = stack.get(key)
-        if value is None:
-            errors.append(f"[stack] is missing '{key}'")
-        elif not isinstance(value, str) or not value.strip():
-            errors.append(f"[stack] '{key}' must be a non-empty string")
+    run = data.get("run")
+    if not isinstance(run, dict):
+        errors.append("Missing or invalid [run] section")
+        return errors
+
+    images = run.get("images")
+    if not isinstance(images, list) or not images:
+        errors.append("Missing or empty [[run.images]] list")
+        return errors
+
+    for index, entry in enumerate(images):
+        image = entry.get("image") if isinstance(entry, dict) else None
+        if not isinstance(image, str) or not image.strip():
+            errors.append(f"[[run.images]][{index}] 'image' must be a non-empty string")
     return errors
 
 
@@ -198,11 +203,11 @@ def _validate_order(
     return errors
 
 
-def validate(data: dict[str, Any], expected_stack_id: str) -> list[str]:
+def validate(data: dict[str, Any]) -> list[str]:
     """Return every structural problem found in a parsed ``builder.toml``."""
     tags_by_repository, errors = _validate_buildpacks(data)
     return [
-        *_validate_stack(data, expected_stack_id),
+        *_validate_base_images(data),
         *_validate_lifecycle(data),
         *errors,
         *_validate_order(data, tags_by_repository),
@@ -211,14 +216,14 @@ def validate(data: dict[str, Any], expected_stack_id: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if len(args) < 2:
+    if len(args) != 1:
         print(
-            "Usage: validate_builder_toml.py <builder.toml> <expected-stack-id>",
+            "Usage: validate_builder_toml.py <builder.toml>",
             file=sys.stderr,
         )
         return 1
 
-    path, expected_stack_id = args[0], args[1]
+    path = args[0]
     try:
         with open(path, "rb") as handle:
             data = tomllib.load(handle)
@@ -229,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Failed to parse TOML: {exc}", file=sys.stderr)
         return 1
 
-    errors = validate(data, expected_stack_id)
+    errors = validate(data)
     for error in errors:
         print(error, file=sys.stderr)
     return 1 if errors else 0

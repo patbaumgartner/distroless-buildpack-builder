@@ -12,28 +12,33 @@ on:
   schedule:
     - cron: "0 3 * * *"
 
+concurrency:
+  group: build-and-push-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 env:
   REGISTRY: ghcr.io
   IMAGE_BASE: ghcr.io/patbaumgartner/distroless-buildpack-builder
+  IMAGE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
 
 jobs:
   build-stack-build:
     name: Build stack – build image
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
       attestations: write
       id-token: write
-    outputs:
-      image: ${{ steps.meta.outputs.tags }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -55,9 +60,11 @@ jobs:
         with:
           images: |
             ${{ env.IMAGE_BASE }}/build
+          flavor: latest=false
           tags: |
             type=ref,event=branch
             type=ref,event=pr
+            type=ref,event=tag
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
@@ -83,7 +90,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ env.IMAGE_BASE }}/build:latest
+          image: ${{ env.IMAGE_BASE }}/build@${{ steps.build.outputs.digest }}
           artifact-name: sbom-build-stack.spdx.json
           output-file: sbom-build-stack.spdx.json
 
@@ -98,16 +105,17 @@ jobs:
   build-stack-run:
     name: Build stack – run image
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
       attestations: write
       id-token: write
-    outputs:
-      image: ${{ steps.meta.outputs.tags }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -129,9 +137,11 @@ jobs:
         with:
           images: |
             ${{ env.IMAGE_BASE }}/run
+          flavor: latest=false
           tags: |
             type=ref,event=branch
             type=ref,event=pr
+            type=ref,event=tag
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
@@ -157,7 +167,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ env.IMAGE_BASE }}/run:latest
+          image: ${{ env.IMAGE_BASE }}/run@${{ steps.build.outputs.digest }}
           artifact-name: sbom-run-stack.spdx.json
           output-file: sbom-run-stack.spdx.json
 
@@ -172,23 +182,19 @@ jobs:
   validate-builder:
     name: Validate builder locally
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 30
     needs:
       - build-stack-build
       - build-stack-run
-    if: |
-      always() &&
-      github.event_name != 'pull_request' &&
-      (needs.build-stack-run.result == 'success') &&
-      (needs.build-stack-build.result == 'success' || needs.build-stack-build.result == 'skipped')
+    if: github.event_name != 'pull_request'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          persist-credentials: false
 
       - name: Set up pack CLI
         uses: buildpacks/github-actions/setup-pack@7078125d8e32d4e192e8d06eefc2fc3a76eb16ad # v6.2.5
@@ -200,62 +206,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build stack images locally (single-arch)
+      - name: Build and test a local builder from published stacks
         run: |
           set -euo pipefail
-          bash tests/lib/retry.sh docker build -t "${{ env.IMAGE_BASE }}/build:latest" ./stack/build
-          bash tests/lib/retry.sh docker build -t "${{ env.IMAGE_BASE }}/run:latest" ./stack/run
-
-      - name: Create local builder
-        run: |
-          set -euo pipefail
-          bash tests/lib/retry.sh pack builder create validate-builder:ci \
-            --config builder.toml \
-            --pull-policy if-not-present
-
-      - name: Build Java sample with local builder
-        run: |
-          set -euo pipefail
-          bash tests/lib/retry.sh pack build validate-app:ci \
-            --path ./samples/java \
-            --builder validate-builder:ci \
-            --trust-builder \
-            --pull-policy if-not-present
-
-      - name: Verify Java sample responds correctly
-        run: |
-          docker run -d --name validate-test -p 8099:8080 validate-app:ci
-          for i in $(seq 1 30); do
-            RESP=$(curl -sf http://localhost:8099/ 2>/dev/null || echo "")
-            if echo "${RESP}" | grep -qi "hello"; then
-              echo "Validation passed: ${RESP}"
-              break
-            fi
-            echo "Waiting... (${i}/30)"
-            sleep 3
-          done
-          echo "${RESP}" | grep -qi "hello"
-          docker rm -f validate-test
+          if [[ ! "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "The Git tag must also be a valid container image tag." >&2
+            exit 1
+          fi
+          bash tests/lib/retry.sh make build-builder REGISTRY="${IMAGE_BASE}" TAG="${IMAGE_TAG}" BUILDER=validate-builder:ci
+          BUILDER=validate-builder:ci bash tests/integration/test_builder.sh java
 
   build-builder:
     name: Build builder image
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    needs:
-      - build-stack-build
-      - build-stack-run
-      - validate-builder
-    if: |
-      always() &&
-      github.event_name != 'pull_request' &&
-      (needs.build-stack-run.result == 'success') &&
-      (needs.build-stack-build.result == 'success' || needs.build-stack-build.result == 'skipped') &&
-      needs.validate-builder.result == 'success'
+    needs: [validate-builder]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up pack CLI
         uses: buildpacks/github-actions/setup-pack@7078125d8e32d4e192e8d06eefc2fc3a76eb16ad # v6.2.5
@@ -267,51 +240,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Determine builder tag
-        id: tag
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=latest" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Create and publish builder to GHCR
-        run: |
-          set -euo pipefail
-          bash tests/lib/retry.sh pack builder create "${{ env.IMAGE_BASE }}:${{ steps.tag.outputs.tag }}" \
-            --config ./builder.toml \
-            --publish
+        run: bash tests/lib/retry.sh make push-builder REGISTRY="${IMAGE_BASE}" TAG="${IMAGE_TAG}"
 
-  cleanup-packages:
-    name: Cleanup old package versions
-    runs-on: ubuntu-latest
+  release:
+    name: Create GitHub Release
     needs: [build-builder]
-    if: github.event_name != 'pull_request'
+    if: github.ref_type == 'tag'
     permissions:
-      packages: write
-
-    steps:
-      - name: Delete old versions – builder image
-        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
-        with:
-          package-name: distroless-buildpack-builder
-          package-type: container
-          min-versions-to-keep: 20
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Delete old versions – build stack image
-        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
-        with:
-          package-name: distroless-buildpack-builder/build
-          package-type: container
-          min-versions-to-keep: 20
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Delete old versions – run stack image
-        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
-        with:
-          package-name: distroless-buildpack-builder/run
-          package-type: container
-          min-versions-to-keep: 20
-          token: ${{ secrets.GITHUB_TOKEN }}
+      contents: write
+    uses: ./.github/workflows/release.yml

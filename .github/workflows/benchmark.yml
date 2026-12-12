@@ -17,7 +17,8 @@ on:
       iterations:
         description: "Number of build iterations per sample"
         required: false
-        default: "3"
+        type: number
+        default: 3
 
 concurrency:
   group: benchmark-${{ github.ref }}
@@ -43,32 +44,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - sample: nodejs
-          - sample: go
-          - sample: python
-          - sample: ruby
-          - sample: dotnet-core
-          - sample: php
-          - sample: web-servers
-          - sample: java
-            java_version: "25"
-          - sample: java-native-image
-            java_version: "25"
+        sample: [nodejs, go, python, ruby, dotnet-core, php, web-servers, java, java-native-image]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up pack CLI
         uses: buildpacks/github-actions/setup-pack@7078125d8e32d4e192e8d06eefc2fc3a76eb16ad # v6.2.5
-
-      - name: Set up Java (Spring Boot sample only)
-        if: matrix.java_version != ''
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: ${{ matrix.java_version }}
-          cache: maven
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -79,9 +61,14 @@ jobs:
 
       - name: Run build benchmark (${{ matrix.sample }})
         id: bench
+        env:
+          ITERATIONS: ${{ github.event.inputs.iterations || '3' }}
         run: |
           set -euo pipefail
-          ITERATIONS="${{ github.event.inputs.iterations || '3' }}"
+          if [[ ! "${ITERATIONS}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Build iterations must be a positive integer" >&2
+            exit 1
+          fi
           SAMPLE="${{ matrix.sample }}"
           BUILDER="${{ env.IMAGE_BASE }}:latest"
           IMAGE="benchmark/${{ matrix.sample }}:bench"
@@ -91,7 +78,7 @@ jobs:
             echo "### Benchmark: ${SAMPLE} (${ITERATIONS} iterations)"
             echo ""
             echo "| Iteration | Duration (s) |"
-            echo "|-----------|-------------|"  
+            echo "|-----------|-------------|"
           } >> "$GITHUB_STEP_SUMMARY"
 
           for i in $(seq 1 "${ITERATIONS}"); do
@@ -204,32 +191,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - sample: nodejs
-          - sample: go
-          - sample: python
-          - sample: ruby
-          - sample: dotnet-core
-          - sample: php
-          - sample: web-servers
-          - sample: java
-            java_version: "25"
-          - sample: java-native-image
-            java_version: "25"
+        sample: [nodejs, go, python, ruby, dotnet-core, php, web-servers, java, java-native-image]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up pack CLI
         uses: buildpacks/github-actions/setup-pack@7078125d8e32d4e192e8d06eefc2fc3a76eb16ad # v6.2.5
-
-      - name: Set up Java (Spring Boot sample only)
-        if: matrix.java_version != ''
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: ${{ matrix.java_version }}
-          cache: maven
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -260,7 +228,7 @@ jobs:
               B)
                 awk -v n="${number}" 'BEGIN { printf "%.2f", n / 1048576 }'
                 ;;
-              KB|KiB)
+              kB|KB|KiB)
                 awk -v n="${number}" 'BEGIN { printf "%.2f", n / 1024 }'
                 ;;
               MB|MiB)
@@ -270,7 +238,8 @@ jobs:
                 awk -v n="${number}" 'BEGIN { printf "%.2f", n * 1024 }'
                 ;;
               *)
-                echo "0.00"
+                echo "Unrecognized Docker memory value: ${value}" >&2
+                return 1
                 ;;
             esac
           }
@@ -280,21 +249,23 @@ jobs:
           }
           trap cleanup EXIT
 
+          cache_args=(--clear-cache)
           for attempt in 1 2 3; do
             if pack build "${IMAGE}" \
               --path "./samples/${SAMPLE}" \
               --builder "${BUILDER}" \
               --trust-builder \
               --pull-policy if-not-present \
-              --clear-cache 2>&1 | tail -30; then
+              "${cache_args[@]}" 2>&1 | tail -30; then
               break
             fi
-            echo "pack build attempt ${attempt} failed — retrying in 15s..."
-            sleep 15
             if [[ "${attempt}" -eq 3 ]]; then
               echo "pack build failed for ${SAMPLE} after 3 attempts" >&2
               exit 1
             fi
+            echo "pack build attempt ${attempt} failed. Retrying in 15s."
+            cache_args=()
+            sleep 15
           done
 
           START=$(date +%s)
