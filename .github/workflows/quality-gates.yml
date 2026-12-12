@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   lint:
-    name: Lint
+    name: Lint automation assets
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -124,7 +124,7 @@ jobs:
           mvn -B -f samples/java-native-image/pom.xml --no-transfer-progress test
 
   checkstyle:
-    name: Java static analysis (${{ matrix.sample }})
+    name: Checkstyle (${{ matrix.sample }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
