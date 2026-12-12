@@ -40,6 +40,7 @@ RUN if getent passwd ubuntu >/dev/null 2>&1; then userdel --remove ubuntu; fi \
     && DEBIAN_FRONTEND=noninteractive apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libargon2-1 \
+    libatomic1 \
     libcrypt1 \
     libcurl4t64 \
     libexpat1 \
