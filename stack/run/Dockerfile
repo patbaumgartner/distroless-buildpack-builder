@@ -8,7 +8,7 @@
 # Dependabot: do NOT bump this past 22.04 — libicu70 is only available in Jammy.
 # Extract the .deb directly: apt-get install runs the libc-bin/ldconfig trigger,
 # which segfaults under QEMU when this stage is built for linux/arm64.
-FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb AS icu-compat
+FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f AS icu-compat
 ARG APT_OPTIONS="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
 WORKDIR /tmp/icu-deb
 RUN set -eu; \
